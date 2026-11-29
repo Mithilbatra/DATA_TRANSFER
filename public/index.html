@@ -4,154 +4,441 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data Transfer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%232357d9'/%3E%3Cpath d='M8 11h11m-3-3 3 3-3 3M20 17H9m3-3-3 3 3 3' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; --bg: #f5f6f8; --card: #fff; --fg: #1b1f24; --muted: #59626c; --line: #d6dbe1; --accent: #1f5fd6; --on-accent: #fff; --err: #b42318; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --surface: #fff; --fg: #14171a; --muted: #5b6470; --line: #e4e8ec; --line-strong: #cfd5dc;
+    --accent: #2357d9; --accent-hover: #1d4bbd; --accent-soft: #edf2fd; --on-accent: #fff;
+    --ok: #1a7f4b; --err: #b42318; --err-soft: #fdeeec;
+    --k-doc: #2357d9; --k-image: #1a7f4b; --k-video: #6d3fd6; --k-audio: #c11574; --k-archive: #b54708; --k-other: #5b6470;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #111418; --card: #1a1e24; --fg: #e8eaed; --muted: #a0a9b3; --line: #2e353e; --accent: #7aa7ff; --on-accent: #0b1020; --err: #ff8a80; }
+    :root {
+      --bg: #0f1215; --surface: #171b20; --fg: #e9ecef; --muted: #9ca5b0; --line: #262c33; --line-strong: #353c45;
+      --accent: #7ea6ff; --accent-hover: #9bb9ff; --accent-soft: #1b2640; --on-accent: #0b1020;
+      --ok: #4cc38a; --err: #ff8a80; --err-soft: #3a1f1f;
+      --k-doc: #8fb0ff; --k-image: #5fd39a; --k-video: #b69cff; --k-audio: #ff8ac5; --k-archive: #f5b066; --k-other: #a0a9b3;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
-  h1 { grid-column: 1 / -1; margin: 0; font-size: 1.5rem; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
-  h2 { margin: 0 0 12px; font-size: 1.15rem; }
-  .drop { display: block; position: relative; border: 2px dashed var(--line); border-radius: 10px; padding: 36px 16px; text-align: center; cursor: pointer; color: var(--muted); }
-  .drop.over, .drop:focus-within { border-color: var(--accent); color: var(--fg); }
-  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; } /* tiny, so drops land on the box, not the input */
-  .code { font: 700 2.4rem/1.2 ui-monospace, monospace; letter-spacing: .2em; margin: 16px 0 4px; }
-  .muted { color: var(--muted); font-size: .9rem; margin: 0; }
-  ul { list-style: none; padding: 0; margin: 12px 0; }
-  li { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-  form { display: grid; gap: 8px; }
-  input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; width: 100%; }
-  #rcode { font-family: ui-monospace, monospace; letter-spacing: .15em; }
-  button { font: inherit; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; justify-self: start; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  a { color: var(--accent); }
-  [role=status]:empty { display: none; }
-  [role=status] { margin: 12px 0 0; }
-  .err { color: var(--err); }
+  [hidden] { display: none !important; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .logo { color: var(--accent); flex: none; }
+  .logo path { stroke: var(--on-accent); }
+  .net { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); }
+  .net span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .net.off .dot { background: var(--muted); box-shadow: none; }
+  .banner { margin: 16px auto 0; width: calc(100% - 48px); max-width: 992px; }
+
+  main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 32px 24px; display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
+  .card { min-width: 0; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgb(16 24 40 / .04); }
+  h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+  .sub { margin: 4px 0 20px; font-size: 14px; color: var(--muted); }
+
+  .drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 28px 16px; text-align: center; border: 1.5px dashed var(--line-strong); border-radius: 12px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+  .drop:hover, .drop:focus-within, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; } /* tiny, so drops land on the box, not the input */
+  .drop-ico { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 50%; color: var(--accent); background: var(--accent-soft); transition: background-color .15s; }
+  .drop:hover .drop-ico, .drop.over .drop-ico, .drop:focus-within .drop-ico { background: var(--surface); }
+  .drop-title { font-weight: 600; }
+  .drop-sub { font-size: 14px; color: var(--muted); }
+  .sharing .drop { flex-direction: row; justify-content: center; gap: 10px; padding: 12px 16px; }
+  .sharing .drop-ico { width: 32px; height: 32px; margin: 0; }
+  .sharing .drop-sub { display: none; }
+
+  .share { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .code { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; font: 600 26px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .code .digit { display: grid; place-items: center; width: 40px; height: 52px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; }
+  .code .sep { display: grid; place-items: center; width: 12px; color: var(--muted); }
+  .meta { margin: 0 0 14px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .files { list-style: none; margin: 16px 0 0; padding: 0; }
+  .file { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .file:first-child { border-top: 0; }
+  .badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; font: 700 10.5px/1 system-ui, sans-serif; letter-spacing: .02em; color: var(--k); background: color-mix(in srgb, var(--k) 13%, transparent); }
+  .badge[data-kind=doc] { --k: var(--k-doc); } .badge[data-kind=image] { --k: var(--k-image); } .badge[data-kind=video] { --k: var(--k-video); }
+  .badge[data-kind=audio] { --k: var(--k-audio); } .badge[data-kind=archive] { --k: var(--k-archive); } .badge[data-kind=other] { --k: var(--k-other); }
+  .file-body { flex: 1; min-width: 0; }
+  .file-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .file-name a { color: inherit; text-decoration: none; }
+  .file-name a:hover { color: var(--accent); text-decoration: underline; }
+  .file-sub { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .file.failed .file-sub { color: var(--err); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bar { height: 4px; margin-top: 6px; overflow: hidden; background: var(--line); border-radius: 99px; }
+  .bar i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .2s; }
+  .icon-btn { flex: none; width: 32px; height: 32px; padding: 0; font-size: 20px; font-weight: 400; line-height: 1; color: var(--muted); background: transparent; border: 0; border-radius: 8px; }
+  .icon-btn:hover { color: var(--fg); background: var(--bg); }
+
+  form { display: grid; gap: 8px; }
+  .label { font-size: 14px; font-weight: 600; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; }
+  input[type=text] { width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; transition: border-color .15s, box-shadow .15s; }
+  input[type=text]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  #rcode { font: 600 20px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .12em; }
+  input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+  button { position: relative; padding: 10px 16px; font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: background-color .15s, border-color .15s; }
+  .primary { color: var(--on-accent); background: var(--accent); }
+  .primary:hover { background: var(--accent-hover); }
+  .secondary { color: var(--fg); background: var(--surface); border-color: var(--line-strong); }
+  .secondary:hover { background: var(--bg); }
+  .danger { color: var(--err); background: transparent; }
+  .danger:hover { background: var(--err-soft); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.busy { color: transparent; }
+  button.busy::after { content: ""; position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; border: 2px solid var(--on-accent); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+  .secondary.busy::after { border-color: var(--fg); border-right-color: transparent; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result-head { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .result-head label { display: flex; align-items: center; gap: 12px; font-weight: 600; cursor: pointer; }
+  #result .files { margin: 0 0 16px; }
+  #result .file { gap: 12px; }
+
+  details.help { margin-top: 12px; font-size: 14px; }
+  details.help summary { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); cursor: pointer; list-style: none; }
+  details.help summary::-webkit-details-marker { display: none; }
+  details.help summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+  details.help[open] summary::before { transform: rotate(45deg); }
+  details.help > :not(summary) { margin: 10px 0 0; }
+  details.help label { display: block; margin-bottom: 6px; font-weight: 600; }
+  code { padding: 1px 6px; font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+
+  .msg { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  .msg:empty { display: none; }
+  .msg.err { padding: 10px 12px; color: var(--err); background: var(--err-soft); border-radius: 10px; }
+
+  footer { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 24px 32px; font-size: 13px; color: var(--muted); }
+  footer details.help { max-width: 560px; margin: 0; text-align: left; }
+  footer ol { padding-left: 20px; }
+
+  @media (max-width: 520px) {
+    .topbar, main { padding-left: 16px; padding-right: 16px; }
+    .banner { width: calc(100% - 32px); }
+    main { padding-top: 20px; gap: 16px; }
+    .card { padding: 20px; }
+    .code { gap: 4px; font-size: 22px; }
+    .code .digit { width: 28px; height: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation-duration: 1.5s !important; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>Data Transfer</h1>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="currentColor"/><path d="M8 11h11m-3-3 3 3-3 3M20 17H9m3-3-3 3 3 3" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Data Transfer
+  </div>
+  <div class="net off" id="net"><span class="dot"></span><span id="net-text">Checking network…</span></div>
+</header>
+<p class="msg err banner" id="banner" role="alert" hidden></p>
 
-  <section aria-labelledby="send-h">
+<main>
+  <section class="card" id="send" aria-labelledby="send-h">
     <h2 id="send-h">Send</h2>
-    <label class="drop" id="drop"><input type="file" id="pick" multiple>Drop files here, or click to choose</label>
-    <div id="share" hidden>
-      <p class="code" id="code"></p>
-      <p class="muted">Type this code in <b>Receive</b> on the other laptop. It expires 15 minutes after the last file is added.</p>
-      <p class="muted">This laptop's address: <span id="addr"></span></p>
+    <p class="sub">Share files with another laptop on this network.</p>
+    <div class="share" id="share" hidden>
+      <div class="eyebrow">Your code</div>
+      <div class="code" id="code" role="img"></div>
+      <p class="meta" id="countdown" aria-live="polite"></p>
+      <div class="actions">
+        <button class="secondary" id="copy" type="button">Copy code</button>
+        <button class="danger" id="stop" type="button">Stop sharing</button>
+      </div>
+      <details class="help">
+        <summary>Receiver can't find this laptop?</summary>
+        <p>Ask them to open “Sender not found?” and enter <code id="addr"></code></p>
+      </details>
     </div>
-    <ul id="sent"></ul>
-    <p id="send-msg" role="status"></p>
+    <label class="drop" id="drop">
+      <input type="file" id="pick" multiple>
+      <span class="drop-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m-5 5 5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></span>
+      <span class="drop-title" id="drop-title">Add files</span>
+      <span class="drop-sub">Drag them here, or click to browse</span>
+    </label>
+    <ul class="files" id="sent"></ul>
+    <p class="msg" id="send-msg" role="status"></p>
   </section>
 
-  <section aria-labelledby="recv-h">
+  <section class="card" aria-labelledby="recv-h">
     <h2 id="recv-h">Receive</h2>
+    <p class="sub">Enter the code shown on the other laptop.</p>
     <form id="find">
-      <label for="rcode">Code</label>
-      <input type="text" id="rcode" inputmode="numeric" placeholder="42-381920" maxlength="20" autocomplete="off" required>
-      <details>
-        <summary class="muted">Sender not found?</summary>
-        <label for="host">Sender's address (shown under its code)</label>
-        <input type="text" id="host" placeholder="192.168.1.5:3000" autocomplete="off">
+      <label class="label" for="rcode">Code</label>
+      <div class="row">
+        <input type="text" id="rcode" inputmode="numeric" placeholder="42-381920" maxlength="20" autocomplete="off" required>
+        <button class="primary" id="find-btn">Get files</button>
+      </div>
+      <details class="help">
+        <summary>Sender not found?</summary>
+        <div>
+          <label for="host">Sender's address</label>
+          <input type="text" id="host" placeholder="192.168.1.5:3000" autocomplete="off">
+        </div>
       </details>
-      <button>Find files</button>
     </form>
-    <p id="recv-msg" role="status"></p>
+    <p class="msg" id="recv-msg" role="status"></p>
     <div id="result" hidden>
-      <label><input type="checkbox" id="all" checked> Select all</label>
-      <ul id="files"></ul>
-      <button id="get" type="button">Download selected</button>
+      <div class="result-head"><label><input type="checkbox" id="all" aria-label="Select all files"><span id="from-text"></span></label></div>
+      <ul class="files" id="files"></ul>
+      <button class="primary" id="get" type="button">Download all</button>
     </div>
   </section>
 </main>
 
+<footer>
+  <details class="help">
+    <summary>How it works</summary>
+    <ol>
+      <li>Run Data Transfer on both laptops and open <code>localhost:3000</code>.</li>
+      <li>On the sending laptop, add files and read out the code.</li>
+      <li>On the other laptop, enter the code and pick the files you want.</li>
+    </ol>
+    <p>Files go straight between the two laptops over your network; nothing is uploaded to the internet. A share ends 15 minutes after files last moved, or when you stop it.</p>
+  </details>
+  <span id="version"></span>
+</footer>
+
 <script>
 const $ = id => document.getElementById(id);
 const size = n => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const mmss = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const say = (el, text, err) => { el.textContent = text; el.classList.toggle('err', !!err); };
+const busy = (btn, on) => { btn.disabled = on; btn.classList.toggle('busy', on); btn.setAttribute('aria-busy', on); };
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, text == null ? {} : { textContent: text });
+
+const KINDS = {
+  doc: /^(pdf|docx?|odt|rtf|txt|md|pages|xlsx?|csv|pptx?|key|numbers)$/,
+  image: /^(png|jpe?g|gif|webp|heic|svg|bmp|tiff?)$/,
+  video: /^(mp4|mov|mkv|avi|webm|m4v)$/,
+  audio: /^(mp3|wav|flac|m4a|aac|ogg)$/,
+  archive: /^(zip|rar|7z|tar|gz|tgz|bz2|xz|dmg|iso)$/,
+};
+// one file row: type badge, name, a detail line under it, and an optional control at the end
+function fileRow(name, detail, control) {
+  const ext = (name.match(/\.([^.]+)$/)?.[1] || '').toLowerCase();
+  const li = el('li', 'file'), badge = el('span', 'badge', ext.slice(0, 4).toUpperCase() || 'FILE');
+  badge.dataset.kind = Object.keys(KINDS).find(k => KINDS[k].test(ext)) || 'other';
+  badge.setAttribute('aria-hidden', 'true');
+  const body = el('div', 'file-body'), title = el('span', 'file-name', name), sub = el('span', 'file-sub', detail);
+  body.append(title, sub);
+  li.append(badge, body);
+  if (control) li.append(control);
+  return { li, body, title, sub };
+}
+
+async function loadInfo() {
+  try {
+    const r = await fetch('/api/info'), me = await r.json();
+    if (!r.ok) throw new Error(me.error);
+    $('net').classList.toggle('off', !me.addrs.length);
+    $('net-text').textContent = me.addrs.length ? me.from : 'Not on a network';
+    $('net').title = me.addrs.length ? 'On the network at ' + me.addrs.join(', ') : '';
+    $('addr').textContent = me.addrs.join(' or ') || 'no address'; // all of them: on a VPN the first may be the wrong one
+    $('version').textContent = 'Version ' + me.version;
+  } catch (e) {
+    say($('banner'), e.message, true);
+    $('banner').hidden = false;
+    $('net-text').textContent = 'Not available here';
+  }
+}
+loadInfo();
 
 // --- Send ---
-let code, expiry;
-// the server deletes a share 15 minutes after its last upload, so stop showing the code then
-function armExpiry() {
-  clearTimeout(expiry);
-  expiry = setTimeout(() => {
-    code = null;
-    $('share').hidden = true;
-    $('sent').replaceChildren();
-    say($('send-msg'), 'Your code expired. Drop files again for a new one.', true);
-  }, 15 * 60e3);
+let code = null, current = null, poll, running = false;
+const queue = [];
+
+function showCode(c) {
+  $('code').replaceChildren(...[...c].map(ch => el('span', ch === '-' ? 'sep' : 'digit', ch)));
+  $('code').setAttribute('aria-label', 'Code ' + [...c].join(' '));
+  $('share').hidden = false;
+  $('send').classList.add('sharing');
+  $('drop-title').textContent = 'Add more files';
 }
-async function put(f) {
-  if (!code) {
-    const r = await fetch('/api/share', { method: 'POST' }), s = await r.json();
-    if (!r.ok) throw new Error(s.error);
-    code = s.code;
-    $('code').textContent = code;
-    $('addr').textContent = s.addrs.join(', ') || 'not on a network';
-    $('sent').replaceChildren();
-    $('share').hidden = false;
-    armExpiry();
+
+// the share ended: expired on the server, or stopped here
+function endShare(message, err) {
+  clearInterval(poll);
+  code = null;
+  queue.length = 0;
+  current?.abort();
+  $('sent').replaceChildren();
+  $('share').hidden = true;
+  $('send').classList.remove('sharing');
+  $('drop-title').textContent = 'Add files';
+  say($('send-msg'), message, err);
+}
+
+// the server decides when a share ends (downloads keep it open too), so ask it rather than guess
+function watch() {
+  clearInterval(poll);
+  const tick = async () => {
+    const c = code;
+    const r = c && await fetch(`/api/share/${c.slice(-6)}`).catch(() => null);
+    if (!r || c !== code) return;
+    if (r.status === 404) return endShare('Your code expired. Add files again for a new one.', true);
+    const { expiresIn, downloads } = await r.json();
+    $('countdown').textContent = downloads ? `${plural(downloads, 'download')} in progress`
+      : expiresIn === null ? 'Uploading…' : `Expires in ${mmss(expiresIn)}`;
+  };
+  tick();
+  poll = setInterval(tick, 1000);
+}
+
+async function ensureShare() {
+  if (code) return;
+  const r = await fetch('/api/share', { method: 'POST' }), s = await r.json();
+  if (!r.ok) throw new Error(s.error);
+  code = s.code;
+  say($('send-msg'), '');
+  showCode(code);
+  watch();
+  loadInfo(); // the address may have changed since the page opened
+}
+
+// fetch can't report upload progress; XMLHttpRequest can
+const put = job => new Promise((resolve, reject) => {
+  const x = current = job.x = new XMLHttpRequest();
+  x.open('PUT', `/api/share/${code.slice(-6)}?name=${encodeURIComponent(job.f.name)}`);
+  x.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const p = Math.round(e.loaded / e.total * 100);
+    job.bar.firstChild.style.width = p + '%';
+    job.bar.setAttribute('aria-valuenow', p);
+    job.sub.textContent = `Uploading… ${p}%`;
+  };
+  x.onload = () => resolve(x);
+  x.onerror = () => reject(new Error('the connection was lost'));
+  x.onabort = () => reject(new Error('stopped'));
+  x.send(job.f);
+});
+
+async function upload(job) {
+  job.sub.textContent = 'Uploading…';
+  job.bar.hidden = false;
+  try {
+    await ensureShare();
+    const x = await put(job), body = JSON.parse(x.responseText || '{}');
+    if (x.status !== 200) throw new Error(body.error || 'upload failed');
+    job.i = body.i;
+    job.sub.replaceChildren(size(job.f.size) + ' · ', el('span', 'ok', '✓ Ready'));
+    job.li.classList.add('done');
+  } catch (e) {
+    job.sub.textContent = `Couldn't add: ${e.message}`;
+    job.li.classList.add('failed');
   }
-  return fetch(`/api/share/${code.slice(-6)}?name=${encodeURIComponent(f.name)}`, { method: 'PUT', body: f });
+  job.bar.hidden = true;
 }
-async function share(files) {
-  const failed = [];
+
+// one upload at a time, in the order files were added, however many drops there were
+async function run() {
+  running = true;
+  while (queue.length) await upload(queue.shift());
+  running = false;
+}
+
+function addFiles(files) {
   for (const f of files) {
-    say($('send-msg'), `Adding ${f.name}…`);
-    clearTimeout(expiry); // the server never expires a share mid-upload, so neither does the page
-    try {
-      let r = await put(f);
-      if (r.status === 404) { code = null; r = await put(f); } // share expired: start a new one
-      if (!r.ok) throw new Error((await r.json()).error);
-    } catch (e) { failed.push(`${f.name} (${e.message})`); continue; }
-    armExpiry();
-    const li = document.createElement('li');
-    li.textContent = `${f.name} (${size(f.size)})`;
-    $('sent').append(li);
+    const job = { f }, x = el('button', 'icon-btn', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Remove ' + f.name);
+    x.onclick = () => remove(job);
+    Object.assign(job, fileRow(f.name, 'Waiting…', x));
+    job.bar = el('div', 'bar');
+    job.bar.append(el('i'));
+    job.bar.setAttribute('role', 'progressbar');
+    job.bar.setAttribute('aria-label', 'Upload progress for ' + f.name);
+    job.bar.hidden = true;
+    job.body.append(job.bar);
+    $('sent').append(job.li);
+    queue.push(job);
   }
-  say($('send-msg'), failed.length ? 'Could not add: ' + failed.join(', ') : '', true);
+  if (!running) run();
 }
+
+async function remove(job) {
+  job.li.remove();
+  if (queue.includes(job)) return queue.splice(queue.indexOf(job), 1); // not started yet
+  if (!job.li.classList.contains('done')) return job.x?.abort(); // still uploading
+  if (code && job.i !== undefined) await fetch(`/api/share/${code.slice(-6)}/${job.i}`, { method: 'DELETE' });
+}
+
+$('stop').onclick = async () => {
+  const c = code;
+  endShare('Sharing stopped. That code no longer works.');
+  await fetch(`/api/share/${c.slice(-6)}`, { method: 'DELETE' }).catch(() => {});
+};
+$('copy').onclick = async () => {
+  const b = $('copy');
+  b.dataset.label ??= b.textContent;
+  try { await navigator.clipboard.writeText(code); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy it'; }
+  setTimeout(() => b.textContent = b.dataset.label, 1500);
+};
+
 const drop = $('drop');
 addEventListener('dragover', e => e.preventDefault()); // a drop outside the box must not open the file
 addEventListener('drop', e => e.preventDefault());
 drop.ondragover = () => drop.classList.add('over');
 drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = e => { drop.classList.remove('over'); share([...e.dataTransfer.files]); };
-$('pick').onchange = e => { share([...e.target.files]); e.target.value = ''; };
+drop.ondrop = e => { drop.classList.remove('over'); addFiles([...e.dataTransfer.files]); };
+$('pick').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 
 // --- Receive ---
+function syncAll() {
+  const boxes = [...$('files').querySelectorAll('input')], n = boxes.filter(b => b.checked).length;
+  $('all').checked = n === boxes.length;
+  $('all').indeterminate = n > 0 && n < boxes.length;
+  $('get').disabled = !n;
+  $('get').textContent = n === boxes.length ? 'Download all' : n ? `Download ${plural(n, 'file')}` : 'Download';
+}
+
 $('find').onsubmit = async e => {
   e.preventDefault();
   const digits = $('rcode').value.replace(/\D/g, ''), host = $('host').value.trim(); // the dash is optional
+  const btn = $('find-btn');
   $('result').hidden = true;
-  if (!/^\d{7,16}$/.test(digits)) return say($('recv-msg'), 'Type the whole code shown on the sender, like 42-381920.', true);
-  say($('recv-msg'), 'Looking for the sender…');
+  btn.className = 'primary'; // until there are files to download, finding them is the main action
+  if (!/^\d{7,16}$/.test(digits)) return say($('recv-msg'), 'Enter the whole code shown on the sender, like 42-381920.', true);
+  say($('recv-msg'), '');
+  busy(btn, true);
   try {
     const r = await fetch(`/api/find/${digits}` + (host ? `?host=${encodeURIComponent(host)}` : ''));
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
+    if (!d.files.length) return say($('recv-msg'), `Found ${d.from}, but no files have been added yet. Try again in a moment.`);
     $('files').replaceChildren(...d.files.map(f => {
-      const li = document.createElement('li'), cb = document.createElement('input'), a = document.createElement('a');
+      const cb = el('input');
       cb.type = 'checkbox';
       cb.checked = true;
       cb.setAttribute('aria-label', 'Select ' + f.name);
+      cb.onchange = syncAll;
+      const { li, title } = fileRow(f.name, size(f.size)), a = el('a', null, f.name);
       a.href = `http://${d.host}/dl/${digits.slice(-6)}/${f.i}`;
-      a.textContent = f.name;
-      li.append(cb, a, ` (${size(f.size)})`);
+      title.replaceChildren(a);
+      li.prepend(cb);
       return li;
     }));
-    $('all').checked = true;
-    say($('recv-msg'), d.files.length ? `${d.files.length} file(s) from ${d.host}` : 'Found the sender, but no files have been added yet.');
-    $('result').hidden = !d.files.length;
+    $('from-text').textContent = `${plural(d.files.length, 'file')} from ${d.from}`;
+    syncAll();
+    $('result').hidden = false;
+    btn.className = 'secondary';
   } catch (err) { say($('recv-msg'), err.message, true); }
+  finally { busy(btn, false); }
 };
-$('all').onchange = e => $('files').querySelectorAll('input').forEach(cb => cb.checked = e.target.checked);
+$('all').onchange = e => { $('files').querySelectorAll('input').forEach(cb => cb.checked = e.target.checked); syncAll(); };
 $('get').onclick = () => {
   const links = [...$('files').querySelectorAll('li')].filter(li => li.querySelector('input').checked).map(li => li.querySelector('a'));
   links.forEach((a, k) => setTimeout(() => a.click(), k * 400)); // spaced out so the browser doesn't drop any
