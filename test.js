@@ -20,6 +20,8 @@ const start = (port, env = {}) => new Promise((resolve, reject) => {
 // status of POST /api/share with extra headers (a rebinding Host, or a page from another site)
 const postShare = headers => new Promise(resolve => http.request({ port: PORT, method: 'POST', path: '/api/share', headers }, r => { r.resume(); resolve(r.statusCode); }).end());
 
+const NAME = os.hostname().replace(/\.local$/, '');
+const del = (path, headers) => new Promise(resolve => http.request({ port: SHORT, method: 'DELETE', path, headers }, r => { r.resume(); resolve(r.statusCode); }).end());
 const statusFrom = (localAddress, path) => new Promise((resolve, reject) =>
   http.get({ port: PORT, host: '127.0.0.1', path, localAddress, agent: false }, r => { r.resume(); resolve(r.statusCode); }).on('error', reject));
 
@@ -32,16 +34,20 @@ const statusFrom = (localAddress, path) => new Promise((resolve, reject) =>
     assert.equal(await postShare({ host: 'evil.example' }), 403);
     assert.equal(await postShare({ 'sec-fetch-site': 'cross-site' }), 403);
     assert.equal(await postShare({ 'sec-fetch-site': 'same-origin' }), 200);
+    const me = await (await fetch(base + '/api/info')).json();
+    assert.deepEqual([me.from, me.version, Array.isArray(me.addrs)], [NAME, require('./package.json').version, true]);
 
     const data = crypto.randomBytes(300_000);
     const put = await fetch(`${base}/api/share/${secret}?name=${encodeURIComponent('../../ü (1).bin')}`, { method: 'PUT', body: data });
-    assert.equal(put.status, 200);
+    assert.deepEqual([put.status, await put.json()], [200, { i: 0 }]);
 
     const found = await (await fetch(`${base}/api/find/${digits}`)).json();
     const mine = Object.values(os.networkInterfaces()).flat().map(i => `${i.address}:${PORT}`);
     assert.ok(mine.includes(found.host), `the code must lead back to this laptop, got ${found.host}`);
-    assert.deepEqual(found.files, [{ i: 0, name: 'ü (1).bin', size: data.length }]);
+    assert.deepEqual([found.from, found.files], [NAME, [{ i: 0, name: 'ü (1).bin', size: data.length }]]);
     assert.equal((await (await fetch(`${base}/api/find/${digits}?host=127.0.0.1:${PORT}`)).json()).files.length, 1);
+    const pasted = encodeURIComponent(`http://127.0.0.1:${PORT}/`); // people paste the whole address
+    assert.equal((await (await fetch(`${base}/api/find/${digits}?host=${pasted}`)).json()).files.length, 1);
 
     const dl = await fetch(`http://${found.host}/dl/${secret}/0`);
     assert.equal(dl.headers.get('content-disposition'), "attachment; filename*=UTF-8''%C3%BC%20%281%29.bin");
@@ -80,9 +86,35 @@ const statusFrom = (localAddress, path) => new Promise((resolve, reject) =>
     await sleep(2000); // longer than the expiry, while the upload is still running
     slow.end('y');
     assert.equal(await slowStatus, 200);
-    assert.equal((await (await fetch(`${sbase}/share/${sc}`)).json()).length, 2);
+    assert.equal((await (await fetch(`${sbase}/share/${sc}`)).json()).files.length, 2);
     await sleep(2000);
     assert.equal((await fetch(`${sbase}/share/${sc}`)).status, 404); // idle longer than the expiry: gone
+
+    // a slow download keeps the share open past the expiry, and the page is told so
+    const sd = (await (await fetch(sbase + '/api/share', { method: 'POST' })).json()).code.slice(-6);
+    const big = Buffer.alloc(32 * 2 ** 20, 7); // more than the sockets can buffer, so the download really waits
+    assert.equal((await fetch(`${sbase}/api/share/${sd}?name=big`, { method: 'PUT', body: big })).status, 200);
+    const slowGet = async i => { const r = await new Promise((ok, j) => http.get(`${sbase}/dl/${sd}/${i}`, ok).on('error', j)); r.pause(); return r; };
+    const readAll = r => new Promise(ok => { let n = 0; r.on('data', c => n += c.length).on('error', () => {}).on('close', () => ok(n)).resume(); });
+    const first = await slowGet(0);
+    await sleep(2000);
+    assert.deepEqual(await (await fetch(`${sbase}/api/share/${sd}`)).json(), { expiresIn: null, downloads: 1 });
+    assert.equal(await readAll(first), big.length);
+    assert.equal((await fetch(`${sbase}/share/${sd}`)).status, 200);
+
+    // removing a file hides it but keeps the others' numbers; stopping cuts downloads in progress
+    assert.equal((await fetch(`${sbase}/api/share/${sd}?name=big2`, { method: 'PUT', body: big })).status, 200);
+    const second = await slowGet(1);
+    assert.equal(await del(`/api/share/${sd}/0`), 200);
+    assert.deepEqual((await (await fetch(`${sbase}/share/${sd}`)).json()).files.map(f => f.i), [1]);
+    const removed = await fetch(`${sbase}/dl/${sd}/0`);
+    assert.deepEqual([removed.status, removed.headers.get('content-type'), await removed.text()], [404, 'text/plain; charset=utf-8', 'This file is no longer shared.']);
+    assert.equal(await del(`/api/share/${sd}`, { 'sec-fetch-site': 'cross-site' }), 403);
+    assert.equal(await del(`/api/share/${sd}`), 200);
+    assert.ok(await readAll(second) < big.length, 'stopping must cut the download');
+    const ended = await fetch(`${sbase}/dl/${sd}/1`);
+    assert.deepEqual([ended.status, await ended.text()], [404, 'This share has ended. Ask the sender for a new code.']);
+    assert.equal((await fetch(`${sbase}/api/share/${sd}`)).status, 404);
     console.log('all checks passed');
   } catch (e) {
     console.error(e);
